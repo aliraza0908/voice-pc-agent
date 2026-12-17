@@ -11,8 +11,9 @@ PROJECT_DIR = os.environ.get("TALAASH_PROJECT_DIR", r"C:\Users\malir\App_Project
 ANDROID_STUDIO = os.environ.get("ANDROID_STUDIO_EXE", r"C:\Program Files\Android\Android Studio\bin\studio64.exe")
 
 SYSTEM = """You control a Windows PC during a university presentation.
-Reply with ONLY one JSON object, no other text:
-{"action": "<name>", "arg": "<optional>"}
+Reply with ONLY a JSON list of steps, no other text:
+[{"action": "<name>", "arg": "<optional>"}, ...]
+For multi-step commands return multiple steps in order, with {"action":"wait","arg":"2"} between slow steps.
 Allowed actions:
 - open_android_studio : open Android Studio
 - open_project : open the Talaash project in Android Studio
@@ -24,6 +25,11 @@ Allowed actions:
 - scroll_down / scroll_up
 - press_enter / press_escape
 - type_text : arg = text to type
+- open_file : arg = path relative to project, e.g. lib/features/admin/presentation/admin_dashboard.dart (opens in Android Studio)
+- open_folder : arg = folder relative to project, e.g. lib/features
+- wait : arg = seconds
+- press_tab / press_down / press_up
+- hotkey : arg like ctrl+s or ctrl+shift+f
 - none : command not understood
 The user may speak Urdu (Roman) or English. Map intent to the closest action."""
 
@@ -36,8 +42,10 @@ def ask_model(command: str) -> dict:
         timeout=60)
     r.raise_for_status()
     text = r.json()["choices"][0]["message"]["content"].strip()
-    text = text[text.find("{"):text.rfind("}")+1]
-    return json.loads(text)
+    start = min([i for i in (text.find("["), text.find("{")) if i >= 0])
+    end = max(text.rfind("]"), text.rfind("}")) + 1
+    plan = json.loads(text[start:end])
+    return plan if isinstance(plan, list) else [plan]
 
 def execute(action: str, arg: str = ""):
     import pyautogui
@@ -66,6 +74,20 @@ def execute(action: str, arg: str = ""):
         pyautogui.press("esc")
     elif action == "type_text" and arg:
         pyautogui.typewrite(arg, interval=0.02)
+    elif action == "open_file" and arg:
+        subprocess.Popen([ANDROID_STUDIO, os.path.join(PROJECT_DIR, arg)])
+    elif action == "open_folder" and arg:
+        os.startfile(os.path.join(PROJECT_DIR, arg))
+    elif action == "wait":
+        time.sleep(float(arg or 2))
+    elif action == "press_tab":
+        pyautogui.press("tab")
+    elif action == "press_down":
+        pyautogui.press("down")
+    elif action == "press_up":
+        pyautogui.press("up")
+    elif action == "hotkey" and arg:
+        pyautogui.hotkey(*arg.split("+"))
     else:
         print("  (no action)")
 
@@ -93,8 +115,9 @@ def main():
             break
         print("Command:", command)
         try:
-            plan = ask_model(command)
-            execute(plan.get("action", "none"), plan.get("arg", ""))
+            for step in ask_model(command):
+                execute(step.get("action", "none"), step.get("arg", ""))
+                time.sleep(0.4)
         except Exception as e:
             print("Error:", e)
         time.sleep(0.5)
