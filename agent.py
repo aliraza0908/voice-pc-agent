@@ -30,6 +30,11 @@ Allowed actions:
 - wait : arg = seconds
 - press_tab / press_down / press_up
 - hotkey : arg like ctrl+s or ctrl+shift+f
+- open_app : arg = app name, e.g. chrome, notepad, calculator, explorer
+- open_url : arg = full URL
+- search_google : arg = search query
+- click_at : arg = "x,y" as fractions 0-1 of screen, e.g. "0.5,0.8"
+- look_at_screen : take a screenshot, SEE it, then decide next steps (use when you must find a button visually)
 - none : command not understood
 The user may speak Urdu (Roman) or English. Map intent to the closest action."""
 
@@ -40,6 +45,28 @@ def ask_model(command: str) -> dict:
               "messages": [{"role": "system", "content": SYSTEM},
                            {"role": "user", "content": command}]},
         timeout=60)
+    r.raise_for_status()
+    text = r.json()["choices"][0]["message"]["content"].strip()
+    start = min([i for i in (text.find("["), text.find("{")) if i >= 0])
+    end = max(text.rfind("]"), text.rfind("}")) + 1
+    plan = json.loads(text[start:end])
+    return plan if isinstance(plan, list) else [plan]
+
+def ask_model_with_screenshot(command: str) -> list:
+    import base64, io
+    import pyautogui
+    img = pyautogui.screenshot()
+    img.thumbnail((1280, 720))
+    buf = io.BytesIO(); img.save(buf, format="JPEG", quality=70)
+    b64 = base64.b64encode(buf.getvalue()).decode()
+    r = requests.post("https://openrouter.ai/api/v1/chat/completions",
+        headers={"Authorization": f"Bearer {API_KEY}", "Content-Type": "application/json"},
+        json={"model": MODEL, "temperature": 0,
+              "messages": [{"role": "system", "content": SYSTEM},
+                           {"role": "user", "content": [
+                               {"type": "text", "text": f"Command: {command}\nThis is the current screen. Give next steps. Use click_at with x,y fractions to click buttons you see."},
+                               {"type": "image_url", "image_url": {"url": f"data:image/jpeg;base64,{b64}"}}]}]},
+        timeout=90)
     r.raise_for_status()
     text = r.json()["choices"][0]["message"]["content"].strip()
     start = min([i for i in (text.find("["), text.find("{")) if i >= 0])
@@ -88,6 +115,16 @@ def execute(action: str, arg: str = ""):
         pyautogui.press("up")
     elif action == "hotkey" and arg:
         pyautogui.hotkey(*arg.split("+"))
+    elif action == "open_app" and arg:
+        subprocess.Popen(f"start {arg}", shell=True)
+    elif action == "open_url" and arg:
+        webbrowser.open(arg)
+    elif action == "search_google" and arg:
+        webbrowser.open("https://www.google.com/search?q=" + requests.utils.quote(arg))
+    elif action == "click_at" and arg:
+        fx, fy = [float(v) for v in arg.split(",")]
+        w, h = pyautogui.size()
+        pyautogui.click(int(fx * w), int(fy * h))
     else:
         print("  (no action)")
 
@@ -115,9 +152,18 @@ def main():
             break
         print("Command:", command)
         try:
-            for step in ask_model(command):
-                execute(step.get("action", "none"), step.get("arg", ""))
-                time.sleep(0.4)
+            steps = ask_model(command)
+            for _round in range(4):
+                need_look = False
+                for step in steps:
+                    if step.get("action") == "look_at_screen":
+                        need_look = True
+                    else:
+                        execute(step.get("action", "none"), step.get("arg", ""))
+                    time.sleep(0.4)
+                if not need_look:
+                    break
+                steps = ask_model_with_screenshot(command)
         except Exception as e:
             print("Error:", e)
         time.sleep(0.5)
