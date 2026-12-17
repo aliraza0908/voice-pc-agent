@@ -69,7 +69,7 @@ st.divider()
 st.subheader("💻 Apne PC par chalayen")
 st.code("""git clone https://github.com/aliraza0908/voice-pc-agent.git
 cd voice-pc-agent
-pip install -r requirements.txt
+pip install -r requirements-pc.txt
 set OPENROUTER_API_KEY=aap-ki-key
 python agent.py""", language="bash")
 st.caption("Micro X — AI integrations, chatbots, automations. WhatsApp: +92 307 1914273")

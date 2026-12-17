@@ -11,7 +11,7 @@ code kabhi run nahi hota.
 2. Settings → Keys → API key banayen
 3. Laptop par:
    ```
-   pip install -r requirements.txt
+   pip install -r requirements-pc.txt
    set OPENROUTER_API_KEY=sk-or-...
    set TALAASH_PROJECT_DIR=C:\path\to\App_Project-main
    python agent.py

@@ -1,5 +1,2 @@
-requests
-SpeechRecognition
-PyAudio
-pyautogui
 streamlit
+requests
