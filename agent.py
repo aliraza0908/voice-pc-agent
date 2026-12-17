@@ -75,8 +75,16 @@ def ask_model_with_screenshot(command: str) -> list:
     plan = json.loads(text[start:end])
     return plan if isinstance(plan, list) else [plan]
 
+GUI_ACTIONS = {"run_app", "switch_window", "scroll_down", "scroll_up",
+               "press_enter", "press_escape", "type_text", "press_tab",
+               "press_down", "press_up", "hotkey", "click_at"}
+
 def execute(action: str, arg: str = ""):
-    import pyautogui
+    # pyautogui sirf un actions ke liye chahiye jin mein mouse/keyboard hai;
+    # baqi (Android Studio, website, bolna) is ke baghair bhi chalte hain.
+    pyautogui = None
+    if action in GUI_ACTIONS:
+        import pyautogui
     print(f"  -> {action} {arg}")
     if action == "open_android_studio":
         subprocess.Popen([ANDROID_STUDIO])
