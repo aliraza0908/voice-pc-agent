@@ -13,7 +13,7 @@ ANDROID_STUDIO = os.environ.get("ANDROID_STUDIO_EXE", r"C:\Program Files\Android
 SYSTEM = """You control a Windows PC during a university presentation.
 Reply with ONLY a JSON list of steps, no other text:
 [{"action": "<name>", "arg": "<optional>"}, ...]
-For multi-step commands return multiple steps in order, with {"action":"wait","arg":"2"} between slow steps.
+For multi-step commands return multiple steps in order, and end with a speak step confirming in Roman Urdu what was done, with {"action":"wait","arg":"2"} between slow steps.
 Allowed actions:
 - open_android_studio : open Android Studio
 - open_project : open the Talaash project in Android Studio
@@ -34,6 +34,7 @@ Allowed actions:
 - open_url : arg = full URL
 - search_google : arg = search query
 - click_at : arg = "x,y" as fractions 0-1 of screen, e.g. "0.5,0.8"
+- speak : arg = short sentence to say aloud to the user (use to confirm what you did)
 - look_at_screen : take a screenshot, SEE it, then decide next steps (use when you must find a button visually)
 - none : command not understood
 The user may speak Urdu (Roman) or English. Map intent to the closest action."""
@@ -121,6 +122,10 @@ def execute(action: str, arg: str = ""):
         webbrowser.open(arg)
     elif action == "search_google" and arg:
         webbrowser.open("https://www.google.com/search?q=" + requests.utils.quote(arg))
+    elif action == "speak" and arg:
+        subprocess.Popen(["powershell", "-Command",
+            f"Add-Type -AssemblyName System.Speech; "
+            f"(New-Object System.Speech.Synthesis.SpeechSynthesizer).Speak('{arg.replace(chr(39),'')}')"])
     elif action == "click_at" and arg:
         fx, fy = [float(v) for v in arg.split(",")]
         w, h = pyautogui.size()
