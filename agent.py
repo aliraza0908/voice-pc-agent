@@ -2,13 +2,97 @@
 Say a command in Urdu/English. The model returns ONE allowlisted action as JSON.
 Only actions in ACTIONS below can ever run — the model cannot run arbitrary code.
 """
-import json, os, subprocess, sys, time, webbrowser
+import json, os, re, subprocess, sys, time, webbrowser
+from urllib.parse import urlparse
+
 import requests
 
 API_KEY = os.environ.get("OPENROUTER_API_KEY", "")
 MODEL = "deepseek/deepseek-v4.1-flash-1214:free"
 PROJECT_DIR = os.environ.get("TALAASH_PROJECT_DIR", r"C:\Users\malir\App_Project-main")
 ANDROID_STUDIO = os.environ.get("ANDROID_STUDIO_EXE", r"C:\Program Files\Android\Android Studio\bin\studio64.exe")
+
+# --- Safety: the model only *proposes* steps. Every step is checked here ---
+# before anything runs, so a bad or manipulated reply cannot turn into an
+# arbitrary command on the PC. This is what makes the allowlist real.
+ALLOWED_ACTIONS = {
+    "open_android_studio", "open_project", "open_code_folder", "run_app",
+    "open_presentation", "open_live_app", "switch_window", "scroll_down",
+    "scroll_up", "press_enter", "press_escape", "type_text", "open_file",
+    "open_folder", "wait", "press_tab", "press_down", "press_up", "hotkey",
+    "open_app", "open_url", "search_google", "click_at", "speak",
+    "look_at_screen", "none",
+}
+# Apps the agent may launch by name. Anything else is refused, and the name
+# is never passed through a shell, so "calc & something" cannot inject.
+ALLOWED_APPS = {"chrome", "notepad", "calculator", "calc", "explorer",
+                "paint", "wordpad"}
+HOTKEY_KEYS = ({"ctrl", "shift", "alt", "tab", "enter", "esc", "space",
+                "up", "down", "left", "right", "home", "end", "delete",
+                "backspace"} | {f"f{i}" for i in range(1, 13)})
+MAX_TEXT = 300
+
+
+def _safe_relative_path(arg: str) -> bool:
+    """Project-relative paths only: no drive, no absolute, no .. escape."""
+    if not arg or ":" in arg or arg.startswith(("/", "\\")):
+        return False
+    parts = re.split(r"[\\/]+", arg)
+    return ".." not in parts and "" not in parts[1:-1]
+
+
+def validate_step(action, arg=""):
+    """Return (action, arg) if the step is safe to run, else (None, reason)."""
+    if not isinstance(action, str) or action not in ALLOWED_ACTIONS:
+        return None, f"action not allowlisted: {action!r}"
+    arg = "" if arg is None else str(arg)
+    if action in ("type_text", "speak", "search_google"):
+        if not arg.strip():
+            return None, f"{action} needs text"
+        arg = arg[:MAX_TEXT]
+    elif action == "open_app":
+        if arg.strip().lower() not in ALLOWED_APPS:
+            return None, f"app not allowlisted: {arg!r}"
+        arg = arg.strip().lower()
+    elif action == "open_url":
+        parsed = urlparse(arg)
+        if parsed.scheme not in ("http", "https") or not parsed.netloc:
+            return None, f"only http/https URLs may open: {arg!r}"
+    elif action in ("open_file", "open_folder"):
+        if not _safe_relative_path(arg):
+            return None, f"path must stay inside the project: {arg!r}"
+    elif action == "click_at":
+        try:
+            fx, fy = (float(v) for v in arg.split(","))
+        except ValueError:
+            return None, f"click_at needs x,y fractions: {arg!r}"
+        if not (0.0 <= fx <= 1.0 and 0.0 <= fy <= 1.0):
+            return None, f"click_at outside the screen: {arg!r}"
+    elif action == "wait":
+        try:
+            arg = str(min(max(float(arg or 2), 0.0), 10.0))
+        except ValueError:
+            return None, f"wait needs seconds: {arg!r}"
+    elif action == "hotkey":
+        keys = [k.strip().lower() for k in arg.split("+") if k.strip()]
+        if not keys or len(keys) > 3 or any(
+                k not in HOTKEY_KEYS and not (len(k) == 1 and k.isalnum())
+                for k in keys):
+            return None, f"hotkey not allowlisted: {arg!r}"
+        arg = "+".join(keys)
+    return action, arg
+
+
+def parse_plan(text: str) -> list:
+    """Extract the JSON step list from a model reply, or raise ValueError."""
+    starts = [i for i in (text.find("["), text.find("{")) if i >= 0]
+    if not starts:
+        raise ValueError(f"model reply had no JSON steps: {text[:120]!r}")
+    start = min(starts)
+    end = max(text.rfind("]"), text.rfind("}")) + 1
+    plan = json.loads(text[start:end])
+    return plan if isinstance(plan, list) else [plan]
+
 
 SYSTEM = """You control a Windows PC during a university presentation.
 Reply with ONLY a JSON list of steps, no other text:
@@ -47,11 +131,7 @@ def ask_model(command: str) -> dict:
                            {"role": "user", "content": command}]},
         timeout=60)
     r.raise_for_status()
-    text = r.json()["choices"][0]["message"]["content"].strip()
-    start = min([i for i in (text.find("["), text.find("{")) if i >= 0])
-    end = max(text.rfind("]"), text.rfind("}")) + 1
-    plan = json.loads(text[start:end])
-    return plan if isinstance(plan, list) else [plan]
+    return parse_plan(r.json()["choices"][0]["message"]["content"].strip())
 
 def ask_model_with_screenshot(command: str) -> list:
     import base64, io
@@ -69,17 +149,18 @@ def ask_model_with_screenshot(command: str) -> list:
                                {"type": "image_url", "image_url": {"url": f"data:image/jpeg;base64,{b64}"}}]}]},
         timeout=90)
     r.raise_for_status()
-    text = r.json()["choices"][0]["message"]["content"].strip()
-    start = min([i for i in (text.find("["), text.find("{")) if i >= 0])
-    end = max(text.rfind("]"), text.rfind("}")) + 1
-    plan = json.loads(text[start:end])
-    return plan if isinstance(plan, list) else [plan]
+    return parse_plan(r.json()["choices"][0]["message"]["content"].strip())
 
 GUI_ACTIONS = {"run_app", "switch_window", "scroll_down", "scroll_up",
                "press_enter", "press_escape", "type_text", "press_tab",
                "press_down", "press_up", "hotkey", "click_at"}
 
 def execute(action: str, arg: str = ""):
+    action, arg_or_reason = validate_step(action, arg)
+    if action is None:
+        print(f"  (blocked: {arg_or_reason})")
+        return
+    arg = arg_or_reason
     # pyautogui sirf un actions ke liye chahiye jin mein mouse/keyboard hai;
     # baqi (Android Studio, website, bolna) is ke baghair bhi chalte hain.
     pyautogui = None
@@ -125,7 +206,8 @@ def execute(action: str, arg: str = ""):
     elif action == "hotkey" and arg:
         pyautogui.hotkey(*arg.split("+"))
     elif action == "open_app" and arg:
-        subprocess.Popen(f"start {arg}", shell=True)
+        # arg is an allowlisted constant by now; no shell is involved.
+        subprocess.Popen(["cmd", "/c", "start", "", arg])
     elif action == "open_url" and arg:
         webbrowser.open(arg)
     elif action == "search_google" and arg:

@@ -1,0 +1,95 @@
+"""Safety tests for the Voice PC Agent step validator.
+
+Run: python -m unittest test_agent_safety -v
+These never touch the mouse, keyboard or network: they only check that
+validate_step / parse_plan accept the commands the agent is meant to run
+and refuse everything else a model reply could try to smuggle in.
+"""
+import unittest
+
+from agent import parse_plan, validate_step
+
+
+class LegitCommandsPass(unittest.TestCase):
+    def test_presentation_commands(self):
+        for action, arg in [
+            ("open_android_studio", ""),
+            ("open_project", ""),
+            ("run_app", ""),
+            ("open_live_app", ""),
+            ("switch_window", ""),
+            ("scroll_down", ""),
+            ("speak", "Android Studio khul gaya hai"),
+            ("type_text", "hello"),
+            ("search_google", "flutter mvvm"),
+            ("open_app", "chrome"),
+            ("open_app", "Notepad"),
+            ("open_url", "https://talaash-app-amber.vercel.app"),
+            ("open_file", "lib/features/admin/presentation/admin_dashboard.dart"),
+            ("open_folder", "lib/features"),
+            ("click_at", "0.5,0.8"),
+            ("wait", "2"),
+            ("hotkey", "ctrl+s"),
+            ("hotkey", "ctrl+shift+f"),
+            ("look_at_screen", ""),
+        ]:
+            with self.subTest(action=action, arg=arg):
+                ok, _ = validate_step(action, arg)
+                self.assertEqual(ok, action)
+
+
+class DangerousStepsBlocked(unittest.TestCase):
+    def test_unknown_action(self):
+        self.assertIsNone(validate_step("run_shell", "calc")[0])
+        self.assertIsNone(validate_step("delete_file", "x")[0])
+        self.assertIsNone(validate_step(None, "")[0])
+
+    def test_open_app_injection(self):
+        self.assertIsNone(validate_step("open_app", "calc & del C:\\")[0])
+        self.assertIsNone(validate_step("open_app", "powershell")[0])
+        self.assertIsNone(validate_step("open_app", "cmd")[0])
+
+    def test_open_url_schemes(self):
+        self.assertIsNone(validate_step("open_url", "file:///C:/Windows")[0])
+        self.assertIsNone(validate_step("open_url", "javascript:alert(1)")[0])
+        self.assertIsNone(validate_step("open_url", "not a url")[0])
+
+    def test_path_escape(self):
+        self.assertIsNone(validate_step("open_file", "../../secret.txt")[0])
+        self.assertIsNone(validate_step("open_file", r"C:\Windows\win.ini")[0])
+        self.assertIsNone(validate_step("open_folder", "/etc")[0])
+        self.assertIsNone(validate_step("open_file", "")[0])
+
+    def test_click_and_wait_bounds(self):
+        self.assertIsNone(validate_step("click_at", "2,0.5")[0])
+        self.assertIsNone(validate_step("click_at", "left,top")[0])
+        ok, arg = validate_step("wait", "9999")
+        self.assertEqual((ok, arg), ("wait", "10.0"))
+
+    def test_hotkey_allowlist(self):
+        self.assertIsNone(validate_step("hotkey", "win+r")[0])
+        self.assertIsNone(validate_step("hotkey", "ctrl+alt+delete+shift")[0])
+
+    def test_empty_text(self):
+        self.assertIsNone(validate_step("type_text", "  ")[0])
+        self.assertIsNone(validate_step("speak", "")[0])
+
+
+class ParsePlan(unittest.TestCase):
+    def test_list_and_single_object(self):
+        self.assertEqual(
+            parse_plan('[{"action": "open_project"}]'),
+            [{"action": "open_project"}],
+        )
+        self.assertEqual(
+            parse_plan('Sure! {"action": "run_app"}'),
+            [{"action": "run_app"}],
+        )
+
+    def test_no_json_raises_clear_error(self):
+        with self.assertRaises(ValueError):
+            parse_plan("I cannot do that.")
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -19,6 +19,13 @@ actions — arbitrary code never runs.
 4. Speak or type: "Open Android Studio", "Open the project", "Run the app",
    "Show the code", "Back to the presentation", "Open the live app"
 
+## Safety
+The model only proposes steps. Before anything runs, every step is checked
+in code against an allowlist: known actions only, a fixed set of apps
+(launched without a shell), http/https URLs only, and file paths that stay
+inside the project. Anything else is blocked and printed, never executed.
+Run the checks yourself with `python -m unittest test_agent_safety -v`.
+
 ## Notes
 - The free endpoint is rate-limited (limited requests per day) — enough for
   demos and presentations, not production.
