@@ -60,11 +60,24 @@ class DangerousStepsBlocked(unittest.TestCase):
         self.assertIsNone(validate_step("open_folder", "/etc")[0])
         self.assertIsNone(validate_step("open_file", "")[0])
 
+    def test_path_escape_windows_spellings(self):
+        # Windows strips trailing dots/spaces per component, so these
+        # spellings must not pass as harmless folder names.
+        for path in [r"lib/.. /.. /secret.txt", ".. ", ".. .", "lib/.../x",
+                     "lib/features /admin", "lib/features./admin"]:
+            with self.subTest(path=path):
+                self.assertIsNone(validate_step("open_file", path)[0])
+        # Ordinary names with dots inside still pass.
+        ok, _ = validate_step("open_file", "lib/my file.test.dart")
+        self.assertEqual(ok, "open_file")
+
     def test_click_and_wait_bounds(self):
         self.assertIsNone(validate_step("click_at", "2,0.5")[0])
         self.assertIsNone(validate_step("click_at", "left,top")[0])
         ok, arg = validate_step("wait", "9999")
         self.assertEqual((ok, arg), ("wait", "10.0"))
+        self.assertIsNone(validate_step("wait", "nan")[0])
+        self.assertIsNone(validate_step("wait", "inf")[0])
 
     def test_hotkey_allowlist(self):
         self.assertIsNone(validate_step("hotkey", "win+r")[0])
@@ -89,6 +102,12 @@ class ParsePlan(unittest.TestCase):
     def test_no_json_raises_clear_error(self):
         with self.assertRaises(ValueError):
             parse_plan("I cannot do that.")
+
+    def test_non_object_steps_raise_clear_error(self):
+        for reply in ['["open_project"]', "[123]", "[]"]:
+            with self.subTest(reply=reply):
+                with self.assertRaises(ValueError):
+                    parse_plan(reply)
 
 
 if __name__ == "__main__":

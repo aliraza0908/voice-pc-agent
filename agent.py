@@ -2,7 +2,7 @@
 Say a command in Urdu/English. The model returns ONE allowlisted action as JSON.
 Only actions in ACTIONS below can ever run — the model cannot run arbitrary code.
 """
-import json, os, re, subprocess, sys, time, webbrowser
+import json, math, os, re, subprocess, sys, time, webbrowser
 from urllib.parse import urlparse
 
 import requests
@@ -34,11 +34,29 @@ MAX_TEXT = 300
 
 
 def _safe_relative_path(arg: str) -> bool:
-    """Project-relative paths only: no drive, no absolute, no .. escape."""
+    """Project-relative paths only: no drive, no absolute, no .. escape.
+
+    Windows strips trailing dots and spaces from each path component, so
+    ".. " and ".. ." are parent-directory hops even though they are not
+    spelled "..". Check the component Windows will actually see.
+    """
     if not arg or ":" in arg or arg.startswith(("/", "\\")):
         return False
     parts = re.split(r"[\\/]+", arg)
-    return ".." not in parts and "" not in parts[1:-1]
+    if "" in parts[1:-1]:
+        return False
+    for part in parts:
+        if part in ("", "."):
+            continue
+        # "..", ".. ", ".. .", "...": no real project file is named like
+        # this, and Windows may read some of them as a parent hop.
+        if not part.strip(" ."):
+            return False
+        # A trailing dot or space is stripped by Windows, so the name
+        # checked here would not be the name that opens. Refuse it.
+        if part != part.rstrip(" ."):
+            return False
+    return True
 
 
 def validate_step(action, arg=""):
@@ -70,9 +88,13 @@ def validate_step(action, arg=""):
             return None, f"click_at outside the screen: {arg!r}"
     elif action == "wait":
         try:
-            arg = str(min(max(float(arg or 2), 0.0), 10.0))
+            seconds = float(arg or 2)
         except ValueError:
             return None, f"wait needs seconds: {arg!r}"
+        # NaN slips past min/max clamping and makes time.sleep raise.
+        if not math.isfinite(seconds):
+            return None, f"wait needs finite seconds: {arg!r}"
+        arg = str(min(max(seconds, 0.0), 10.0))
     elif action == "hotkey":
         keys = [k.strip().lower() for k in arg.split("+") if k.strip()]
         if not keys or len(keys) > 3 or any(
@@ -91,7 +113,12 @@ def parse_plan(text: str) -> list:
     start = min(starts)
     end = max(text.rfind("]"), text.rfind("}")) + 1
     plan = json.loads(text[start:end])
-    return plan if isinstance(plan, list) else [plan]
+    steps = plan if isinstance(plan, list) else [plan]
+    # Every step must be an object; a bare string/number step would crash
+    # the run loop on step.get(...) instead of being refused cleanly.
+    if not steps or any(not isinstance(step, dict) for step in steps):
+        raise ValueError(f"model reply steps must be objects: {text[:120]!r}")
+    return steps
 
 
 SYSTEM = """You control a Windows PC during a university presentation.
