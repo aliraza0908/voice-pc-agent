@@ -6,6 +6,8 @@ validate_step / parse_plan accept the commands the agent is meant to run
 and refuse everything else a model reply could try to smuggle in.
 """
 import io
+import os
+import tempfile
 import unittest
 from contextlib import redirect_stdout
 from unittest.mock import patch
@@ -175,6 +177,27 @@ class ParsePlan(unittest.TestCase):
             ['{"action": "wait", "arg": "10"}'] * 26) + "]"
         with self.assertRaises(ValueError):
             parse_plan(reply)
+
+
+class ResolveInsideProject(unittest.TestCase):
+    def test_normal_path_resolves_inside(self):
+        with tempfile.TemporaryDirectory() as base:
+            os.makedirs(os.path.join(base, "lib"))
+            resolved = agent.resolve_inside_project("lib/main.dart", base)
+            self.assertEqual(
+                resolved,
+                os.path.join(os.path.realpath(base), "lib", "main.dart"))
+
+    def test_symlink_escape_is_refused(self):
+        # The spelling is project-relative, but the link points out.
+        with tempfile.TemporaryDirectory() as base, \
+                tempfile.TemporaryDirectory() as outside:
+            try:
+                os.symlink(outside, os.path.join(base, "linked"))
+            except (OSError, NotImplementedError):
+                self.skipTest("symlinks not available here")
+            self.assertIsNone(
+                agent.resolve_inside_project("linked/secret.txt", base))
 
 
 class DryRun(unittest.TestCase):

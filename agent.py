@@ -73,6 +73,22 @@ def _safe_relative_path(arg: str) -> bool:
     return True
 
 
+def resolve_inside_project(arg: str, project_dir: str = None):
+    """Absolute path for a project-relative arg, or None if it escapes.
+
+    _safe_relative_path checks the spelling, but a symlink or junction
+    inside the project can still point outside it. Resolve the real
+    path and require it to stay under the real project directory.
+    """
+    base = os.path.realpath(project_dir or PROJECT_DIR)
+    target = os.path.realpath(os.path.join(base, arg))
+    try:
+        inside = os.path.commonpath([base, target]) == base
+    except ValueError:  # different Windows drives
+        inside = False
+    return target if inside else None
+
+
 def validate_step(action, arg=""):
     """Return (action, arg) if the step is safe to run, else (None, reason)."""
     if not isinstance(action, str) or action not in ALLOWED_ACTIONS:
@@ -282,9 +298,17 @@ def execute(action: str, arg: str = ""):
     elif action == "type_text" and arg:
         pyautogui.typewrite(arg, interval=0.02)
     elif action == "open_file" and arg:
-        subprocess.Popen([ANDROID_STUDIO, os.path.join(PROJECT_DIR, arg)])
+        path = resolve_inside_project(arg)
+        if path is None:
+            print(f"  (blocked: path escapes the project: {arg!r})")
+        else:
+            subprocess.Popen([ANDROID_STUDIO, path])
     elif action == "open_folder" and arg:
-        os.startfile(os.path.join(PROJECT_DIR, arg))
+        path = resolve_inside_project(arg)
+        if path is None:
+            print(f"  (blocked: path escapes the project: {arg!r})")
+        else:
+            os.startfile(path)
     elif action == "wait":
         time.sleep(float(arg or 2))
     elif action == "press_tab":
