@@ -31,6 +31,9 @@ HOTKEY_KEYS = ({"ctrl", "shift", "alt", "tab", "enter", "esc", "space",
                 "up", "down", "left", "right", "home", "end", "delete",
                 "backspace"} | {f"f{i}" for i in range(1, 13)})
 MAX_TEXT = 300
+# A presentation command needs a handful of steps. A reply with hundreds
+# would keep the PC busy for minutes, so refuse it instead of running it.
+MAX_STEPS = 25
 
 
 def _safe_relative_path(arg: str) -> bool:
@@ -67,15 +70,30 @@ def validate_step(action, arg=""):
     if action in ("type_text", "speak", "search_google"):
         if not arg.strip():
             return None, f"{action} needs text"
+        # Typing must type characters only: an embedded newline or tab
+        # would press Enter/Tab in whatever window has focus and could
+        # submit a form or run a typed command. Those keys have their
+        # own explicit actions (press_enter / press_tab).
+        if action == "type_text" and any(
+                ord(ch) < 0x20 or ord(ch) == 0x7F for ch in arg):
+            return None, "type_text must not contain control characters"
         arg = arg[:MAX_TEXT]
     elif action == "open_app":
         if arg.strip().lower() not in ALLOWED_APPS:
             return None, f"app not allowlisted: {arg!r}"
         arg = arg.strip().lower()
     elif action == "open_url":
+        arg = arg.strip()
         parsed = urlparse(arg)
-        if parsed.scheme not in ("http", "https") or not parsed.netloc:
-            return None, f"only http/https URLs may open: {arg!r}"
+        # Whitespace/control characters inside a URL are never needed
+        # (real ones percent-encode them) and can make the browser open
+        # something other than what was checked. Embedded credentials
+        # ("https://user:pass@host") hide the real host, so refuse them.
+        if (any(ord(ch) <= 0x20 or ord(ch) == 0x7F for ch in arg)
+                or parsed.scheme not in ("http", "https")
+                or not parsed.hostname
+                or parsed.username or parsed.password):
+            return None, f"only plain http/https URLs may open: {arg!r}"
     elif action in ("open_file", "open_folder"):
         if not _safe_relative_path(arg):
             return None, f"path must stay inside the project: {arg!r}"
@@ -118,6 +136,9 @@ def parse_plan(text: str) -> list:
     # the run loop on step.get(...) instead of being refused cleanly.
     if not steps or any(not isinstance(step, dict) for step in steps):
         raise ValueError(f"model reply steps must be objects: {text[:120]!r}")
+    if len(steps) > MAX_STEPS:
+        raise ValueError(
+            f"model reply had {len(steps)} steps, max is {MAX_STEPS}")
     return steps
 
 

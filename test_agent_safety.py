@@ -87,6 +87,27 @@ class DangerousStepsBlocked(unittest.TestCase):
         self.assertIsNone(validate_step("type_text", "  ")[0])
         self.assertIsNone(validate_step("speak", "")[0])
 
+    def test_type_text_control_characters(self):
+        # A newline/tab inside typed text would press Enter/Tab in the
+        # focused window; those keys have their own explicit actions.
+        for text in ["hello\nworld", "a\tb", "done\r", "bell\x07"]:
+            with self.subTest(text=text):
+                self.assertIsNone(validate_step("type_text", text)[0])
+        ok, _ = validate_step("type_text", "Assalamualaikum, Talaash!")
+        self.assertEqual(ok, "type_text")
+
+    def test_open_url_smuggling(self):
+        for url in ["https://exa mple.com",
+                    "https://example.com/\nfile:///C:/Windows",
+                    "https://user:pass@example.com",
+                    "https://trusted.example@evil.example/"]:
+            with self.subTest(url=url):
+                self.assertIsNone(validate_step("open_url", url)[0])
+        # Percent-encoded spaces and a normal query still pass.
+        ok, _ = validate_step(
+            "open_url", "https://example.com/search?q=flutter%20mvvm")
+        self.assertEqual(ok, "open_url")
+
 
 class ParsePlan(unittest.TestCase):
     def test_list_and_single_object(self):
@@ -108,6 +129,12 @@ class ParsePlan(unittest.TestCase):
             with self.subTest(reply=reply):
                 with self.assertRaises(ValueError):
                     parse_plan(reply)
+
+    def test_oversized_plan_raises_clear_error(self):
+        reply = "[" + ",".join(
+            ['{"action": "wait", "arg": "10"}'] * 26) + "]"
+        with self.assertRaises(ValueError):
+            parse_plan(reply)
 
 
 if __name__ == "__main__":
