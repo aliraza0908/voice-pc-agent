@@ -147,6 +147,25 @@ class ParsePlan(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     parse_plan(reply)
 
+    def test_prose_around_json_still_parses(self):
+        # Trailing prose with a stray brace used to corrupt the slice.
+        self.assertEqual(
+            parse_plan('Sure! [{"action": "run_app"}] hope that helps }'),
+            [{"action": "run_app"}],
+        )
+        self.assertEqual(
+            parse_plan('Steps: {"action": "wait", "arg": "2"} done ]'),
+            [{"action": "wait", "arg": "2"}],
+        )
+
+    def test_non_scalar_arg_blocked(self):
+        # str() of a dict/list would type Python repr into the window.
+        self.assertIsNone(validate_step("type_text", {"text": "hi"})[0])
+        self.assertIsNone(validate_step("open_url", ["https://x.example"])[0])
+        self.assertIsNone(validate_step("wait", True)[0])
+        # Plain numbers are legitimate args.
+        self.assertEqual(validate_step("wait", 2), ("wait", "2.0"))
+
     def test_oversized_plan_raises_clear_error(self):
         reply = "[" + ",".join(
             ['{"action": "wait", "arg": "10"}'] * 26) + "]"

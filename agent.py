@@ -77,6 +77,12 @@ def validate_step(action, arg=""):
     """Return (action, arg) if the step is safe to run, else (None, reason)."""
     if not isinstance(action, str) or action not in ALLOWED_ACTIONS:
         return None, f"action not allowlisted: {action!r}"
+    # A dict/list arg is a garbled reply; str() of it would type or open
+    # Python repr text. Numbers are fine ("wait" 2, click fractions).
+    if arg is not None and not isinstance(arg, (str, int, float)):
+        return None, f"arg must be text or a number: {arg!r}"
+    if isinstance(arg, bool):
+        return None, f"arg must be text or a number: {arg!r}"
     arg = "" if arg is None else str(arg)
     if action in ("type_text", "speak", "search_google"):
         if not arg.strip():
@@ -143,12 +149,22 @@ def validate_step(action, arg=""):
 
 def parse_plan(text: str) -> list:
     """Extract the JSON step list from a model reply, or raise ValueError."""
-    starts = [i for i in (text.find("["), text.find("{")) if i >= 0]
-    if not starts:
+    # Models sometimes wrap the JSON in prose ("Sure! [...] hope that
+    # helps }"). Decode from the first bracket and stop at the end of
+    # that JSON value instead of slicing to the last bracket in the
+    # whole reply, which trailing prose would corrupt.
+    decoder = json.JSONDecoder()
+    plan = None
+    for i, ch in enumerate(text):
+        if ch not in "[{":
+            continue
+        try:
+            plan, _ = decoder.raw_decode(text[i:])
+            break
+        except json.JSONDecodeError:
+            continue
+    if plan is None:
         raise ValueError(f"model reply had no JSON steps: {text[:120]!r}")
-    start = min(starts)
-    end = max(text.rfind("]"), text.rfind("}")) + 1
-    plan = json.loads(text[start:end])
     steps = plan if isinstance(plan, list) else [plan]
     # Every step must be an object; a bare string/number step would crash
     # the run loop on step.get(...) instead of being refused cleanly.
