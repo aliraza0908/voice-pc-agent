@@ -296,7 +296,10 @@ def execute(action: str, arg: str = ""):
     elif action == "press_escape":
         pyautogui.press("esc")
     elif action == "type_text" and arg:
-        pyautogui.typewrite(arg, interval=0.02)
+        if needs_clipboard(arg):
+            paste_text(arg, pyautogui)
+        else:
+            pyautogui.typewrite(arg, interval=0.02)
     elif action == "open_file" and arg:
         path = resolve_inside_project(arg)
         if path is None:
@@ -336,6 +339,25 @@ def execute(action: str, arg: str = ""):
         pyautogui.click(int(fx * w), int(fy * h))
     else:
         print("  (no action)")
+
+def needs_clipboard(text: str) -> bool:
+    """pyautogui.typewrite only sends ASCII keyboard keys; Urdu or any
+    non-ASCII text would be silently dropped or mangled."""
+    return any(ord(ch) > 0x7E for ch in text)
+
+
+def paste_text(text: str, pyautogui, runner=subprocess.run) -> None:
+    """Put text on the clipboard and paste it, for non-ASCII typing.
+
+    The text travels in an environment variable, never inside the
+    PowerShell command string, so quotes or $() in it cannot inject.
+    """
+    env = dict(os.environ, AGENT_CLIPBOARD_TEXT=text)
+    runner(["powershell", "-NoProfile", "-Command",
+            "Set-Clipboard -Value $env:AGENT_CLIPBOARD_TEXT"],
+           env=env, check=False)
+    pyautogui.hotkey("ctrl", "v")
+
 
 def listen() -> str:
     import speech_recognition as sr

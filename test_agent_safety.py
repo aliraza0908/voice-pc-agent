@@ -200,6 +200,31 @@ class ResolveInsideProject(unittest.TestCase):
                 agent.resolve_inside_project("linked/secret.txt", base))
 
 
+class ClipboardTyping(unittest.TestCase):
+    def test_ascii_types_directly_urdu_needs_clipboard(self):
+        self.assertFalse(agent.needs_clipboard("Assalamualaikum, Talaash!"))
+        self.assertTrue(agent.needs_clipboard("السلام علیکم"))
+        self.assertTrue(agent.needs_clipboard("price Rs. ۵۰۰"))
+
+    def test_paste_passes_text_via_environment_not_command(self):
+        calls = {}
+
+        class FakeGui:
+            def hotkey(self, *keys):
+                calls["hotkey"] = keys
+
+        def fake_runner(cmd, env=None, check=None):
+            calls["cmd"] = cmd
+            calls["env_text"] = env["AGENT_CLIPBOARD_TEXT"]
+
+        tricky = "'; Remove-Item C:\\ #"
+        agent.paste_text(tricky, FakeGui(), runner=fake_runner)
+        # The text itself never appears in the command string.
+        self.assertNotIn(tricky, " ".join(calls["cmd"]))
+        self.assertEqual(calls["env_text"], tricky)
+        self.assertEqual(calls["hotkey"], ("ctrl", "v"))
+
+
 class DryRun(unittest.TestCase):
     def test_dry_run_executes_nothing(self):
         out = io.StringIO()
