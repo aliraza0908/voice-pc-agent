@@ -237,12 +237,20 @@ GUI_ACTIONS = {"run_app", "switch_window", "scroll_down", "scroll_up",
                "press_enter", "press_escape", "type_text", "press_tab",
                "press_down", "press_up", "hotkey", "click_at"}
 
+# Rehearse a command without touching the PC: AGENT_DRY_RUN=1 prints
+# every validated step (and every blocked one) and runs nothing, so a
+# plan can be checked before the presentation instead of during it.
+DRY_RUN = os.environ.get("AGENT_DRY_RUN", "").strip() in ("1", "true", "yes")
+
 def execute(action: str, arg: str = ""):
     action, arg_or_reason = validate_step(action, arg)
     if action is None:
         print(f"  (blocked: {arg_or_reason})")
         return
     arg = arg_or_reason
+    if DRY_RUN:
+        print(f"  (dry run, not executed: {action} {arg})")
+        return
     # pyautogui sirf un actions ke liye chahiye jin mein mouse/keyboard hai;
     # baqi (Android Studio, website, bolna) is ke baghair bhi chalte hain.
     pyautogui = None

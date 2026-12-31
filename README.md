@@ -26,6 +26,10 @@ in code against an allowlist: known actions only, a fixed set of apps
 inside the project. Anything else is blocked and printed, never executed.
 Run the checks yourself with `python -m unittest test_agent_safety -v`.
 
+To rehearse a command without touching the PC, set `AGENT_DRY_RUN=1`
+before launching: every validated step is printed instead of executed,
+and blocked steps are still reported. Turn it off for the real run.
+
 ## Notes
 - The free endpoint is rate-limited (limited requests per day) — enough for
   demos and presentations, not production.

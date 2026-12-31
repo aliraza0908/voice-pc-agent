@@ -5,8 +5,12 @@ These never touch the mouse, keyboard or network: they only check that
 validate_step / parse_plan accept the commands the agent is meant to run
 and refuse everything else a model reply could try to smuggle in.
 """
+import io
 import unittest
+from contextlib import redirect_stdout
+from unittest.mock import patch
 
+import agent
 from agent import parse_plan, validate_step
 
 
@@ -171,6 +175,23 @@ class ParsePlan(unittest.TestCase):
             ['{"action": "wait", "arg": "10"}'] * 26) + "]"
         with self.assertRaises(ValueError):
             parse_plan(reply)
+
+
+class DryRun(unittest.TestCase):
+    def test_dry_run_executes_nothing(self):
+        out = io.StringIO()
+        with patch.object(agent, "DRY_RUN", True), \
+                patch.object(agent.subprocess, "Popen") as popen, \
+                patch.object(agent.webbrowser, "open") as browse, \
+                redirect_stdout(out):
+            agent.execute("open_app", "chrome")
+            agent.execute("open_url", "https://example.com")
+            agent.execute("run_shell", "calc")
+        popen.assert_not_called()
+        browse.assert_not_called()
+        printed = out.getvalue()
+        self.assertIn("dry run, not executed: open_app chrome", printed)
+        self.assertIn("blocked:", printed)
 
 
 if __name__ == "__main__":
