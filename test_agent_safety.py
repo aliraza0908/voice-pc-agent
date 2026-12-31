@@ -93,7 +93,8 @@ class DangerousStepsBlocked(unittest.TestCase):
         # Every key here is allowlisted on its own; the combination is
         # what closes the app/tab mid-presentation.
         for combo in ["alt+f4", "f4+alt", "ctrl+w", "ctrl+q",
-                      "ctrl+shift+delete"]:
+                      "ctrl+shift+delete", "ctrl+alt+delete",
+                      "delete+alt+ctrl", "ctrl+shift+esc"]:
             with self.subTest(combo=combo):
                 self.assertIsNone(validate_step("hotkey", combo)[0])
         # Ordinary shortcuts still pass.

@@ -32,14 +32,18 @@ HOTKEY_KEYS = ({"ctrl", "shift", "alt", "tab", "enter", "esc", "space",
                 "backspace"} | {f"f{i}" for i in range(1, 13)})
 HOTKEY_MODIFIERS = {"ctrl", "shift", "alt"}
 # Combos built from allowlisted keys can still wreck a presentation:
-# alt+f4 closes the app, ctrl+w / ctrl+q close the tab or window, and
-# ctrl+shift+delete opens the browser's clear-history dialog. A voice
-# command never needs them, so refuse the combination, not just the key.
+# alt+f4 closes the app, ctrl+w / ctrl+q close the tab or window,
+# ctrl+shift+delete opens the browser's clear-history dialog, and
+# ctrl+alt+delete / ctrl+shift+esc throw up the Windows security
+# screen or Task Manager over the slides. A voice command never
+# needs them, so refuse the combination, not just the key.
 BLOCKED_HOTKEYS = {
     frozenset({"alt", "f4"}),
     frozenset({"ctrl", "w"}),
     frozenset({"ctrl", "q"}),
     frozenset({"ctrl", "shift", "delete"}),
+    frozenset({"ctrl", "alt", "delete"}),
+    frozenset({"ctrl", "shift", "esc"}),
 }
 MAX_TEXT = 300
 # A presentation command needs a handful of steps. A reply with hundreds
