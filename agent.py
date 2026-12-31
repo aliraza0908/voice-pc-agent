@@ -330,9 +330,7 @@ def execute(action: str, arg: str = ""):
     elif action == "search_google" and arg:
         webbrowser.open("https://www.google.com/search?q=" + requests.utils.quote(arg))
     elif action == "speak" and arg:
-        subprocess.Popen(["powershell", "-Command",
-            f"Add-Type -AssemblyName System.Speech; "
-            f"(New-Object System.Speech.Synthesis.SpeechSynthesizer).Speak('{arg.replace(chr(39),'')}')"])
+        speak_text(arg)
     elif action == "click_at" and arg:
         fx, fy = [float(v) for v in arg.split(",")]
         w, h = pyautogui.size()
@@ -357,6 +355,18 @@ def paste_text(text: str, pyautogui, runner=subprocess.run) -> None:
             "Set-Clipboard -Value $env:AGENT_CLIPBOARD_TEXT"],
            env=env, check=False)
     pyautogui.hotkey("ctrl", "v")
+
+
+def speak_text(text: str, popen=subprocess.Popen) -> None:
+    """Speak text aloud. It travels in an environment variable, never
+    inside the PowerShell command string: stripping quotes alone left
+    $() and backticks one edit away from command injection."""
+    env = dict(os.environ, AGENT_SPEAK_TEXT=text)
+    popen(["powershell", "-NoProfile", "-Command",
+           "Add-Type -AssemblyName System.Speech; "
+           "(New-Object System.Speech.Synthesis.SpeechSynthesizer)"
+           ".Speak($env:AGENT_SPEAK_TEXT)"],
+          env=env)
 
 
 def listen() -> str:

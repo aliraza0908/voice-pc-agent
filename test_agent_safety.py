@@ -225,6 +225,20 @@ class ClipboardTyping(unittest.TestCase):
         self.assertEqual(calls["hotkey"], ("ctrl", "v"))
 
 
+class SpeakText(unittest.TestCase):
+    def test_speech_text_travels_via_environment_not_command(self):
+        calls = {}
+
+        def fake_popen(cmd, env=None):
+            calls["cmd"] = cmd
+            calls["env_text"] = env["AGENT_SPEAK_TEXT"]
+
+        tricky = "done'); Remove-Item C:\\; $('x')"
+        agent.speak_text(tricky, popen=fake_popen)
+        self.assertNotIn(tricky, " ".join(calls["cmd"]))
+        self.assertEqual(calls["env_text"], tricky)
+
+
 class DryRun(unittest.TestCase):
     def test_dry_run_executes_nothing(self):
         out = io.StringIO()
