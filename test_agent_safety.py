@@ -83,6 +83,23 @@ class DangerousStepsBlocked(unittest.TestCase):
         self.assertIsNone(validate_step("hotkey", "win+r")[0])
         self.assertIsNone(validate_step("hotkey", "ctrl+alt+delete+shift")[0])
 
+    def test_hotkey_window_closing_combos_blocked(self):
+        # Every key here is allowlisted on its own; the combination is
+        # what closes the app/tab mid-presentation.
+        for combo in ["alt+f4", "f4+alt", "ctrl+w", "ctrl+q",
+                      "ctrl+shift+delete"]:
+            with self.subTest(combo=combo):
+                self.assertIsNone(validate_step("hotkey", combo)[0])
+        # Ordinary shortcuts still pass.
+        for combo in ["ctrl+s", "ctrl+shift+f", "alt+tab", "shift+f10"]:
+            with self.subTest(combo=combo):
+                self.assertEqual(validate_step("hotkey", combo)[0], "hotkey")
+
+    def test_hotkey_garbled_combos_blocked(self):
+        for combo in ["ctrl", "ctrl+shift", "ctrl+ctrl+s", "s+s"]:
+            with self.subTest(combo=combo):
+                self.assertIsNone(validate_step("hotkey", combo)[0])
+
     def test_empty_text(self):
         self.assertIsNone(validate_step("type_text", "  ")[0])
         self.assertIsNone(validate_step("speak", "")[0])

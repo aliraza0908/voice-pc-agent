@@ -30,6 +30,17 @@ ALLOWED_APPS = {"chrome", "notepad", "calculator", "calc", "explorer",
 HOTKEY_KEYS = ({"ctrl", "shift", "alt", "tab", "enter", "esc", "space",
                 "up", "down", "left", "right", "home", "end", "delete",
                 "backspace"} | {f"f{i}" for i in range(1, 13)})
+HOTKEY_MODIFIERS = {"ctrl", "shift", "alt"}
+# Combos built from allowlisted keys can still wreck a presentation:
+# alt+f4 closes the app, ctrl+w / ctrl+q close the tab or window, and
+# ctrl+shift+delete opens the browser's clear-history dialog. A voice
+# command never needs them, so refuse the combination, not just the key.
+BLOCKED_HOTKEYS = {
+    frozenset({"alt", "f4"}),
+    frozenset({"ctrl", "w"}),
+    frozenset({"ctrl", "q"}),
+    frozenset({"ctrl", "shift", "delete"}),
+}
 MAX_TEXT = 300
 # A presentation command needs a handful of steps. A reply with hundreds
 # would keep the PC busy for minutes, so refuse it instead of running it.
@@ -119,6 +130,13 @@ def validate_step(action, arg=""):
                 k not in HOTKEY_KEYS and not (len(k) == 1 and k.isalnum())
                 for k in keys):
             return None, f"hotkey not allowlisted: {arg!r}"
+        # "ctrl+ctrl+s" or a bare "ctrl" is a garbled reply, not a
+        # shortcut; pyautogui would press something unintended.
+        if len(set(keys)) != len(keys) or all(
+                k in HOTKEY_MODIFIERS for k in keys):
+            return None, f"hotkey needs one real key: {arg!r}"
+        if frozenset(keys) in BLOCKED_HOTKEYS:
+            return None, f"hotkey would close the window: {arg!r}"
         arg = "+".join(keys)
     return action, arg
 
