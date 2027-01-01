@@ -157,14 +157,20 @@ def validate_step(action, arg=""):
         arg = str(min(max(seconds, 0.0), 10.0))
     elif action == "hotkey":
         keys = [k.strip().lower() for k in arg.split("+") if k.strip()]
+        # Single-character keys must be ASCII: pyautogui key names are
+        # ASCII, and a Unicode letter like "é" would raise or press
+        # nothing predictable.
         if not keys or len(keys) > 3 or any(
-                k not in HOTKEY_KEYS and not (len(k) == 1 and k.isalnum())
+                k not in HOTKEY_KEYS
+                and not (len(k) == 1 and k.isascii() and k.isalnum())
                 for k in keys):
             return None, f"hotkey not allowlisted: {arg!r}"
-        # "ctrl+ctrl+s" or a bare "ctrl" is a garbled reply, not a
-        # shortcut; pyautogui would press something unintended.
-        if len(set(keys)) != len(keys) or all(
-                k in HOTKEY_MODIFIERS for k in keys):
+        # A shortcut is modifiers plus exactly one real key.
+        # "ctrl+ctrl+s", a bare "ctrl", or two real keys ("enter+tab",
+        # "a+b") is a garbled reply; pyautogui would press both keys
+        # and could submit a form or type stray characters.
+        if len(set(keys)) != len(keys) or sum(
+                k not in HOTKEY_MODIFIERS for k in keys) != 1:
             return None, f"hotkey needs one real key: {arg!r}"
         if frozenset(keys) in BLOCKED_HOTKEYS:
             return None, f"hotkey would close the window: {arg!r}"

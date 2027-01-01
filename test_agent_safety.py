@@ -117,6 +117,17 @@ class DangerousStepsBlocked(unittest.TestCase):
             with self.subTest(combo=combo):
                 self.assertIsNone(validate_step("hotkey", combo)[0])
 
+    def test_hotkey_two_real_keys_blocked(self):
+        # pyautogui would press both keys: enter+tab can submit a
+        # form, a+b types stray characters. A shortcut is modifiers
+        # plus exactly one real key, and that key must be ASCII.
+        for combo in ["enter+tab", "a+b", "f5+f6", "ctrl+é"]:
+            with self.subTest(combo=combo):
+                self.assertIsNone(validate_step("hotkey", combo)[0])
+        for combo in ["ctrl+s", "alt+tab", "shift+f10", "f5"]:
+            with self.subTest(combo=combo):
+                self.assertEqual(validate_step("hotkey", combo)[0], "hotkey")
+
     def test_empty_text(self):
         self.assertIsNone(validate_step("type_text", "  ")[0])
         self.assertIsNone(validate_step("speak", "")[0])
