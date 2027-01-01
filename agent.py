@@ -185,26 +185,31 @@ def parse_plan(text: str) -> list:
     # that JSON value instead of slicing to the last bracket in the
     # whole reply, which trailing prose would corrupt.
     decoder = json.JSONDecoder()
-    plan = None
     for i, ch in enumerate(text):
         if ch not in "[{":
             continue
         try:
             plan, _ = decoder.raw_decode(text[i:])
-            break
         except json.JSONDecodeError:
             continue
-    if plan is None:
-        raise ValueError(f"model reply had no JSON steps: {text[:120]!r}")
-    steps = plan if isinstance(plan, list) else [plan]
-    # Every step must be an object; a bare string/number step would crash
-    # the run loop on step.get(...) instead of being refused cleanly.
-    if not steps or any(not isinstance(step, dict) for step in steps):
-        raise ValueError(f"model reply steps must be objects: {text[:120]!r}")
-    if len(steps) > MAX_STEPS:
-        raise ValueError(
-            f"model reply had {len(steps)} steps, max is {MAX_STEPS}")
-    return steps
+        # Prose can contain JSON that is not a plan ('["note"] ...'
+        # or '{"note": 1} ...'). That used to be taken as the plan
+        # and either crash the step check or run as a no-op step,
+        # hiding the real steps after it. Only accept a step object
+        # (a dict naming an action) or a non-empty list of them, and
+        # keep scanning past anything else. An oversized list of step
+        # objects still raises instead of falling through to a step
+        # inside it.
+        if isinstance(plan, dict) and "action" in plan:
+            return [plan]
+        if (isinstance(plan, list) and plan
+                and all(isinstance(step, dict) and "action" in step
+                        for step in plan)):
+            if len(plan) > MAX_STEPS:
+                raise ValueError(
+                    f"model reply had {len(plan)} steps, max is {MAX_STEPS}")
+            return plan
+    raise ValueError(f"model reply had no JSON steps: {text[:120]!r}")
 
 
 SYSTEM = """You control a Windows PC during a university presentation.

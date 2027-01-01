@@ -186,6 +186,18 @@ class ParsePlan(unittest.TestCase):
             [{"action": "wait", "arg": "2"}],
         )
 
+    def test_non_plan_json_in_prose_is_skipped(self):
+        # JSON in the prose before the steps is not the plan; it used
+        # to raise (or run as a no-op) and hide the real steps.
+        self.assertEqual(
+            parse_plan('["note"] [{"action": "run_app"}]'),
+            [{"action": "run_app"}],
+        )
+        self.assertEqual(
+            parse_plan('{"note": 1} [{"action": "run_app"}]'),
+            [{"action": "run_app"}],
+        )
+
     def test_non_scalar_arg_blocked(self):
         # str() of a dict/list would type Python repr into the window.
         self.assertIsNone(validate_step("type_text", {"text": "hi"})[0])
