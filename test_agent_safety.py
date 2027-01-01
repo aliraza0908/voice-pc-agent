@@ -214,9 +214,13 @@ class ClipboardTyping(unittest.TestCase):
             def hotkey(self, *keys):
                 calls["hotkey"] = keys
 
+        class Result:
+            returncode = 0
+
         def fake_runner(cmd, env=None, check=None):
             calls["cmd"] = cmd
             calls["env_text"] = env["AGENT_CLIPBOARD_TEXT"]
+            return Result()
 
         tricky = "'; Remove-Item C:\\ #"
         agent.paste_text(tricky, FakeGui(), runner=fake_runner)
@@ -224,6 +228,28 @@ class ClipboardTyping(unittest.TestCase):
         self.assertNotIn(tricky, " ".join(calls["cmd"]))
         self.assertEqual(calls["env_text"], tricky)
         self.assertEqual(calls["hotkey"], ("ctrl", "v"))
+
+    def test_failed_clipboard_write_never_pastes_stale_clipboard(self):
+        # If Set-Clipboard fails, Ctrl+V would paste whatever was
+        # copied earlier, which could be a password.
+        pasted = []
+
+        class FakeGui:
+            def hotkey(self, *keys):
+                pasted.append(keys)
+
+        class Failed:
+            returncode = 1
+
+        with redirect_stdout(io.StringIO()):
+            agent.paste_text("hello", FakeGui(),
+                             runner=lambda *a, **k: Failed())
+
+            def missing_powershell(*a, **k):
+                raise OSError("powershell not found")
+
+            agent.paste_text("hello", FakeGui(), runner=missing_powershell)
+        self.assertEqual(pasted, [])
 
 
 class SpeakText(unittest.TestCase):

@@ -355,9 +355,18 @@ def paste_text(text: str, pyautogui, runner=subprocess.run) -> None:
     PowerShell command string, so quotes or $() in it cannot inject.
     """
     env = dict(os.environ, AGENT_CLIPBOARD_TEXT=text)
-    runner(["powershell", "-NoProfile", "-Command",
-            "Set-Clipboard -Value $env:AGENT_CLIPBOARD_TEXT"],
-           env=env, check=False)
+    try:
+        result = runner(["powershell", "-NoProfile", "-Command",
+                         "Set-Clipboard -Value $env:AGENT_CLIPBOARD_TEXT"],
+                        env=env, check=False)
+    except OSError:
+        result = None
+    # If the clipboard write failed, Ctrl+V would paste whatever was
+    # copied before -- possibly a password -- into the focused window.
+    # Only paste when the new text is known to be on the clipboard.
+    if result is None or result.returncode != 0:
+        print("  (clipboard write failed, not pasting)")
+        return
     pyautogui.hotkey("ctrl", "v")
 
 
