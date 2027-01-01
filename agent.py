@@ -66,6 +66,11 @@ def _safe_relative_path(arg: str) -> bool:
     for part in parts:
         if part in ("", "."):
             continue
+        # Hidden components (.env, .git/config, lib/.env) hold secrets
+        # and repo internals; a presentation command never needs to
+        # open one, and the model must not be able to propose it.
+        if part.startswith("."):
+            return False
         # "..", ".. ", ".. .", "...": no real project file is named like
         # this, and Windows may read some of them as a parent hop.
         if not part.strip(" ."):

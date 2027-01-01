@@ -77,6 +77,16 @@ class DangerousStepsBlocked(unittest.TestCase):
         ok, _ = validate_step("open_file", "lib/my file.test.dart")
         self.assertEqual(ok, "open_file")
 
+    def test_hidden_paths_blocked(self):
+        # .env and .git hold secrets/repo internals; opening them on
+        # screen mid-presentation is never a legitimate command.
+        for path in [".env", ".git/config", "lib/.env", ".gitignore"]:
+            with self.subTest(path=path):
+                self.assertIsNone(validate_step("open_file", path)[0])
+        self.assertIsNone(validate_step("open_folder", ".git")[0])
+        ok, _ = validate_step("open_file", "lib/main.dart")
+        self.assertEqual(ok, "open_file")
+
     def test_click_and_wait_bounds(self):
         self.assertIsNone(validate_step("click_at", "2,0.5")[0])
         self.assertIsNone(validate_step("click_at", "left,top")[0])
