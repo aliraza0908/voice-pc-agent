@@ -302,6 +302,18 @@ def is_dry_run(value: str) -> bool:
 
 DRY_RUN = is_dry_run(os.environ.get("AGENT_DRY_RUN", ""))
 
+
+def click_pixel(fx: float, fy: float, width: int, height: int):
+    """Screen pixel for an x,y fraction, clamped inside the screen.
+
+    Fraction 1.0 is the far edge: int(1.0 * width) is one pixel past
+    the last column (pixels run 0..width-1), so a corner click
+    landed off-screen. Clamp to the last real pixel.
+    """
+    x = min(max(int(fx * width), 0), max(width - 1, 0))
+    y = min(max(int(fy * height), 0), max(height - 1, 0))
+    return x, y
+
 def execute(action: str, arg: str = ""):
     action, arg_or_reason = validate_step(action, arg)
     if action is None:
@@ -378,7 +390,7 @@ def execute(action: str, arg: str = ""):
     elif action == "click_at" and arg:
         fx, fy = [float(v) for v in arg.split(",")]
         w, h = pyautogui.size()
-        pyautogui.click(int(fx * w), int(fy * h))
+        pyautogui.click(*click_pixel(fx, fy, w, h))
     else:
         print("  (no action)")
 

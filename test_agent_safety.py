@@ -258,6 +258,16 @@ class ResolveInsideProject(unittest.TestCase):
                 agent.resolve_inside_project("linked/secret.txt", base))
 
 
+class ClickPixel(unittest.TestCase):
+    def test_corner_fraction_stays_on_screen(self):
+        # 1.0 * width is one pixel past the last column.
+        self.assertEqual(agent.click_pixel(1.0, 1.0, 1920, 1080),
+                         (1919, 1079))
+        self.assertEqual(agent.click_pixel(0.0, 0.0, 1920, 1080), (0, 0))
+        self.assertEqual(agent.click_pixel(0.5, 0.5, 1920, 1080),
+                         (960, 540))
+
+
 class ClipboardTyping(unittest.TestCase):
     def test_ascii_types_directly_urdu_needs_clipboard(self):
         self.assertFalse(agent.needs_clipboard("Assalamualaikum, Talaash!"))
