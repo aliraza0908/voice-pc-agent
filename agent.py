@@ -79,6 +79,13 @@ def _safe_relative_path(arg: str) -> bool:
         # checked here would not be the name that opens. Refuse it.
         if part != part.rstrip(" ."):
             return False
+        # Reserved device names (CON, NUL, AUX, COM1, LPT1, ... with
+        # any extension) are devices on Windows, not project files:
+        # opening one can hang the editor waiting on a device.
+        stem = part.split(".", 1)[0].upper()
+        if stem in ("CON", "PRN", "AUX", "NUL") or re.fullmatch(
+                r"(COM|LPT)[1-9]", stem):
+            return False
     return True
 
 

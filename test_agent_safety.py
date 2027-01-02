@@ -77,6 +77,19 @@ class DangerousStepsBlocked(unittest.TestCase):
         ok, _ = validate_step("open_file", "lib/my file.test.dart")
         self.assertEqual(ok, "open_file")
 
+    def test_windows_reserved_device_names_blocked(self):
+        # CON/NUL/AUX/COM1 are devices on Windows even with an
+        # extension; opening one can hang the editor mid-demo.
+        for path in ["NUL", "lib/con.txt", "aux", "lib/com1.dart",
+                     "lpt9"]:
+            with self.subTest(path=path):
+                self.assertIsNone(validate_step("open_file", path)[0])
+        # Names merely starting with a reserved word still pass.
+        for path in ["lib/console.dart", "lib/contract.dart"]:
+            with self.subTest(path=path):
+                self.assertEqual(validate_step("open_file", path)[0],
+                                 "open_file")
+
     def test_hidden_paths_blocked(self):
         # .env and .git hold secrets/repo internals; opening them on
         # screen mid-presentation is never a legitimate command.
