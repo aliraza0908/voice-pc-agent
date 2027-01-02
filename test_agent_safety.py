@@ -153,6 +153,17 @@ class DangerousStepsBlocked(unittest.TestCase):
             "open_url", "https://example.com/search?q=flutter%20mvvm")
         self.assertEqual(ok, "open_url")
 
+    def test_open_url_malformed_is_blocked_not_a_crash(self):
+        # urlparse raises on a malformed IPv6 host, and a garbled
+        # port only raises when .port is read. Either used to escape
+        # validate_step (crash) or slip through to the browser.
+        for url in ["https://[::1", "https://example.com:abc/x",
+                    "https://example.com:99999/x"]:
+            with self.subTest(url=url):
+                self.assertIsNone(validate_step("open_url", url)[0])
+        ok, _ = validate_step("open_url", "https://example.com:8443/x")
+        self.assertEqual(ok, "open_url")
+
 
 class ParsePlan(unittest.TestCase):
     def test_list_and_single_object(self):

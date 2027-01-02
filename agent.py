@@ -126,7 +126,17 @@ def validate_step(action, arg=""):
         arg = arg.strip().lower()
     elif action == "open_url":
         arg = arg.strip()
-        parsed = urlparse(arg)
+        try:
+            parsed = urlparse(arg)
+            # Accessing .port is what validates it: a garbled port
+            # ("example.com:abc", ":99999") parses quietly otherwise
+            # and the browser opens something other than checked.
+            _ = parsed.port
+        except ValueError:
+            # Malformed IPv6 ("https://[::1") raises inside urlparse;
+            # a garbled model reply must be blocked, not crash the
+            # whole plan in execute().
+            return None, f"only plain http/https URLs may open: {arg!r}"
         # Whitespace/control characters inside a URL are never needed
         # (real ones percent-encode them) and can make the browser open
         # something other than what was checked. Embedded credentials
