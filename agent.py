@@ -293,7 +293,14 @@ GUI_ACTIONS = {"run_app", "switch_window", "scroll_down", "scroll_up",
 # Rehearse a command without touching the PC: AGENT_DRY_RUN=1 prints
 # every validated step (and every blocked one) and runs nothing, so a
 # plan can be checked before the presentation instead of during it.
-DRY_RUN = os.environ.get("AGENT_DRY_RUN", "").strip() in ("1", "true", "yes")
+def is_dry_run(value: str) -> bool:
+    # Case-insensitive on purpose: "True"/"YES" are the spellings
+    # people actually type, and silently running for real when the
+    # user asked for a rehearsal is the worst failure mode here.
+    return value.strip().lower() in ("1", "true", "yes", "on")
+
+
+DRY_RUN = is_dry_run(os.environ.get("AGENT_DRY_RUN", ""))
 
 def execute(action: str, arg: str = ""):
     action, arg_or_reason = validate_step(action, arg)

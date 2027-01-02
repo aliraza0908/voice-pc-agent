@@ -324,6 +324,16 @@ class SpeakText(unittest.TestCase):
 
 
 class DryRun(unittest.TestCase):
+    def test_dry_run_flag_spellings(self):
+        # "True"/"YES" used to be ignored, so a rehearsal ran for
+        # real. Any common truthy spelling must mean dry run.
+        for value in ["1", "true", "True", "TRUE", " yes ", "on"]:
+            with self.subTest(value=value):
+                self.assertTrue(agent.is_dry_run(value))
+        for value in ["", "0", "false", "no", "off"]:
+            with self.subTest(value=value):
+                self.assertFalse(agent.is_dry_run(value))
+
     def test_dry_run_executes_nothing(self):
         out = io.StringIO()
         with patch.object(agent, "DRY_RUN", True), \
